@@ -29,7 +29,7 @@ api_router = APIRouter(prefix="/api")
 
 # Security
 security = HTTPBearer()
-JWT_SECRET = "hamza-tiktok-secret-key"
+JWT_SECRET = os.environ.get('JWT_SECRET', 'hamza-tiktok-fallback-secret-key-change-in-production')
 
 # Define Models
 class Product(BaseModel):
