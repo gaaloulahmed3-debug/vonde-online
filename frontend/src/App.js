@@ -5,11 +5,14 @@ import "@/App.css";
 
 // Components
 import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import WhatsAppFloat from "@/components/WhatsAppFloat";
 import Home from "@/components/Home";
 import ProductList from "@/components/ProductList";
 import Cart from "@/components/Cart";
 import Auth from "@/components/Auth";
 import AdminPanel from "@/components/AdminPanel";
+import ContactPage from "@/components/ContactPage";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
