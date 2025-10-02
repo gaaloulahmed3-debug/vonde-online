@@ -46,6 +46,9 @@ const Header = () => {
             <Link to="/products/kids" className="text-gray-700 hover:text-orange-600 font-medium transition-colors" data-testid="kids-category-link">
               ملابس أطفال
             </Link>
+            <Link to="/contact" className="text-gray-700 hover:text-orange-600 font-medium transition-colors" data-testid="contact-link">
+              تواصل معنا
+            </Link>
           </nav>
 
           {/* User Actions */}
