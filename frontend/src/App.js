@@ -1,53 +1,183 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import axios from "axios";
+import "@/App.css";
+
+// Components
+import Header from "@/components/Header";
+import Home from "@/components/Home";
+import ProductList from "@/components/ProductList";
+import Cart from "@/components/Cart";
+import Auth from "@/components/Auth";
+import AdminPanel from "@/components/AdminPanel";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const Home = () => {
-  const helloWorldApi = async () => {
+// Context for global state
+export const AppContext = React.createContext();
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Initialize app
+  useEffect(() => {
+    initializeApp();
+  }, []);
+
+  const initializeApp = async () => {
+    // Check for stored token
+    const token = localStorage.getItem('token');
+    if (token) {
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      // Validate token by fetching user cart
+      try {
+        await fetchCart();
+      } catch (error) {
+        // Invalid token
+        localStorage.removeItem('token');
+        delete axios.defaults.headers.common['Authorization'];
+      }
+    }
+    
+    await fetchProducts();
+    await initializeSampleProducts();
+    setLoading(false);
+  };
+
+  const fetchProducts = async () => {
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      const response = await axios.get(`${API}/products`);
+      setProducts(response.data);
+    } catch (error) {
+      console.error('Error fetching products:', error);
     }
   };
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+  const fetchCart = async () => {
+    try {
+      const response = await axios.get(`${API}/cart`);
+      setCart(response.data);
+    } catch (error) {
+      console.error('Error fetching cart:', error);
+    }
+  };
+
+  const initializeSampleProducts = async () => {
+    try {
+      await axios.post(`${API}/init-products`);
+    } catch (error) {
+      // Products might already exist
+      console.log('Sample products initialization:', error.message);
+    }
+  };
+
+  const login = async (credentials) => {
+    try {
+      const response = await axios.post(`${API}/auth/login`, credentials);
+      const { token, user: userData } = response.data;
+      
+      localStorage.setItem('token', token);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      setUser(userData);
+      await fetchCart();
+      
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Login failed' };
+    }
+  };
+
+  const register = async (userData) => {
+    try {
+      const response = await axios.post(`${API}/auth/register`, userData);
+      const { token, user: newUser } = response.data;
+      
+      localStorage.setItem('token', token);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      setUser(newUser);
+      
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Registration failed' };
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    delete axios.defaults.headers.common['Authorization'];
+    setUser(null);
+    setCart([]);
+  };
+
+  const addToCart = async (productId, size, color, quantity = 1) => {
+    try {
+      const response = await axios.post(`${API}/cart`, {
+        product_id: productId,
+        size,
+        color,
+        quantity
+      });
+      setCart([...cart, response.data]);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Failed to add to cart' };
+    }
+  };
+
+  const removeFromCart = async (itemId) => {
+    try {
+      await axios.delete(`${API}/cart/${itemId}`);
+      setCart(cart.filter(item => item.id !== itemId));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Failed to remove from cart' };
+    }
+  };
+
+  const contextValue = {
+    user,
+    products,
+    cart,
+    login,
+    register,
+    logout,
+    addToCart,
+    removeFromCart,
+    fetchProducts
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600 mx-auto"></div>
+          <p className="mt-4 text-amber-800 font-semibold">جاري تحميل متجر حمزة تيك توك...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
-
-function App() {
-  return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <AppContext.Provider value={contextValue}>
+      <div className="App" dir="rtl">
+        <BrowserRouter>
+          <Header />
+          <main className="min-h-screen">
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/products/:category" element={<ProductList />} />
+              <Route path="/cart" element={user ? <Cart /> : <Navigate to="/auth" />} />
+              <Route path="/auth" element={!user ? <Auth /> : <Navigate to="/" />} />
+              <Route path="/admin" element={user?.is_admin ? <AdminPanel /> : <Navigate to="/" />} />
+            </Routes>
+          </main>
+        </BrowserRouter>
+      </div>
+    </AppContext.Provider>
   );
 }
 
