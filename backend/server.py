@@ -116,6 +116,15 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     except:
         raise HTTPException(status_code=401, detail="Invalid token")
 
+# Add your routes to the router instead of directly to app
+@api_router.get("/")
+async def root():
+    return {"message": "Hamza TikTok Store API is running"}
+
+@api_router.post("/status", response_model=StatusCheck)
+async def status_check():
+    return StatusCheck(status="healthy", message="API is running properly")
+
 # Product routes
 @api_router.get("/products", response_model=List[Product])
 async def get_products():
