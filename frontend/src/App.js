@@ -176,8 +176,16 @@ function App() {
               <Route path="/cart" element={user ? <Cart /> : <Navigate to="/auth" />} />
               <Route path="/auth" element={!user ? <Auth /> : <Navigate to="/" />} />
               <Route path="/admin" element={user?.is_admin ? <AdminPanel /> : <Navigate to="/" />} />
+              <Route path="/contact" element={<ContactPage />} />
+              <Route path="/shipping" element={<div className="p-8 text-center">صفحة الشحن والتوصيل - قريباً</div>} />
+              <Route path="/returns" element={<div className="p-8 text-center">صفحة الإرجاع - قريباً</div>} />
+              <Route path="/faq" element={<div className="p-8 text-center">الأسئلة الشائعة - قريباً</div>} />
+              <Route path="/privacy" element={<div className="p-8 text-center">سياسة الخصوصية - قريباً</div>} />
+              <Route path="/terms" element={<div className="p-8 text-center">الشروط والأحكام - قريباً</div>} />
             </Routes>
           </main>
+          <Footer />
+          <WhatsAppFloat />
         </BrowserRouter>
       </div>
     </AppContext.Provider>
