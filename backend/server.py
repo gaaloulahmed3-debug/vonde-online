@@ -89,6 +89,10 @@ class CartItemCreate(BaseModel):
     size: str
     color: str
 
+class StatusCheck(BaseModel):
+    status: str
+    message: str
+
 # Utility functions
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode()).hexdigest()
