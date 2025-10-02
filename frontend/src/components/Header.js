@@ -145,6 +145,13 @@ const Header = () => {
               >
                 ملابس أطفال
               </Link>
+              <Link 
+                to="/contact" 
+                className="block py-2 text-gray-700 hover:text-orange-600 font-medium"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                تواصل معنا
+              </Link>
             </div>
           </nav>
         )}
