@@ -192,44 +192,100 @@ async def remove_from_cart(item_id: str, current_user: User = Depends(get_curren
         raise HTTPException(status_code=404, detail="Cart item not found")
     return {"message": "Item removed from cart"}
 
-# Initialize sample products
+# Initialize sample products and admin user
 @api_router.post("/init-products")
 async def init_sample_products():
+    # Create admin user if not exists
+    admin_email = "admin@hamza-tiktok.com"
+    existing_admin = await db.users.find_one({"email": admin_email})
+    
+    if not existing_admin:
+        admin_user = User(
+            username="admin",
+            email=admin_email,
+            password_hash=hash_password("admin123"),
+            is_admin=True
+        )
+        await db.users.insert_one(admin_user.dict())
+
+    # Create sample products
     sample_products = [
         {
-            "name": "Premium T-Shirt",
-            "name_ar": "قميص مميز",
-            "description": "High quality cotton t-shirt for casual wear",
-            "description_ar": "قميص قطني عالي الجودة للارتداء اليومي",
+            "name": "Premium Cotton T-Shirt",
+            "name_ar": "قميص قطني مميز",
+            "description": "High quality cotton t-shirt for casual wear, comfortable and stylish",
+            "description_ar": "قميص قطني عالي الجودة للارتداء اليومي، مريح وأنيق",
             "price": 45.0,
             "image_url": "https://images.unsplash.com/photo-1562157873-818bc0726f68?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NjZ8MHwxfHNlYXJjaHwxfHx0cmVuZHklMjBhcHBhcmVsfGVufDB8fHx8MTc1OTQxOTEyNnww&ixlib=rb-4.1.0&q=85",
-            "category": "men"
+            "category": "men",
+            "size": ["S", "M", "L", "XL", "XXL"],
+            "colors": ["أسود", "أبيض", "رمادي", "كحلي"]
         },
         {
-            "name": "Elegant Dress",
-            "name_ar": "فستان أنيق",
-            "description": "Beautiful evening dress for special occasions",
-            "description_ar": "فستان سهرة جميل للمناسبات الخاصة",
+            "name": "Classic Denim Jeans",
+            "name_ar": "بنطال جينز كلاسيكي",
+            "description": "Premium denim jeans with comfortable fit and modern design",
+            "description_ar": "بنطال جينز مميز بقصة مريحة وتصميم عصري",
+            "price": 85.0,
+            "image_url": "https://images.unsplash.com/photo-1546213290-e1b492ab3eee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwyfHxmYXNoaW9uJTIwc3RvcmV8ZW58MHx8fHwxNzU5NDE5MTEzfDA&ixlib=rb-4.1.0&q=85",
+            "category": "men",
+            "size": ["28", "30", "32", "34", "36"],
+            "colors": ["أزرق فاتح", "أزرق غامق", "أسود"]
+        },
+        {
+            "name": "Elegant Evening Dress",
+            "name_ar": "فستان سهرة أنيق",
+            "description": "Beautiful evening dress perfect for special occasions and parties",
+            "description_ar": "فستان سهرة جميل مثالي للمناسبات الخاصة والحفلات",
             "price": 120.0,
             "image_url": "https://images.unsplash.com/photo-1532453288672-3a27e9be9efd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwzfHxmYXNoaW9uJTIwc3RvcmV8ZW58MHx8fHwxNzU5NDE5MTEzfDA&ixlib=rb-4.1.0&q=85",
-            "category": "women"
+            "category": "women",
+            "size": ["XS", "S", "M", "L", "XL"],
+            "colors": ["أسود", "أحمر", "أزرق كحلي", "زمردي"]
         },
         {
-            "name": "Kids Colorful Shirt",
+            "name": "Casual Blouse",
+            "name_ar": "بلوزة كاجوال",
+            "description": "Comfortable and stylish blouse for everyday wear",
+            "description_ar": "بلوزة مريحة وأنيقة للارتداء اليومي",
+            "price": 65.0,
+            "image_url": "https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHw0fHxmYXNoaW9uJTIwc3RvcmV8ZW58MHx8fHwxNzU5NDE5MTEzfDA&ixlib=rb-4.1.0&q=85",
+            "category": "women",
+            "size": ["XS", "S", "M", "L", "XL"],
+            "colors": ["أبيض", "وردي", "بيج", "أزرق فاتح"]
+        },
+        {
+            "name": "Kids Colorful T-Shirt",
             "name_ar": "قميص ملون للأطفال",
-            "description": "Fun and colorful shirt for kids",
-            "description_ar": "قميص ممتع وملون للأطفال",
+            "description": "Fun and colorful t-shirt perfect for active kids",
+            "description_ar": "قميص ممتع وملون مثالي للأطفال النشطين",
             "price": 30.0,
             "image_url": "https://images.unsplash.com/photo-1609709295948-17d77cb2a69b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwzfHxjbG90aGluZyUyMGNvbGxlY3Rpb258ZW58MHx8fHwxNzU5NDE5MTE5fDA&ixlib=rb-4.1.0&q=85",
-            "category": "kids"
+            "category": "kids",
+            "size": ["2-3 سنة", "4-5 سنة", "6-7 سنة", "8-9 سنة", "10-11 سنة"],
+            "colors": ["أحمر", "أزرق", "أخضر", "أصفر", "وردي"]
+        },
+        {
+            "name": "Kids Casual Pants",
+            "name_ar": "بنطال كاجوال للأطفال",
+            "description": "Comfortable pants for kids' daily activities and play",
+            "description_ar": "بنطال مريح لأنشطة الأطفال اليومية واللعب",
+            "price": 40.0,
+            "image_url": "https://images.unsplash.com/photo-1711736946509-c1134347d958?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxjbG90aGluZyUyMGNvbGxlY3Rpb258ZW58MHx8fHwxNzU5NDE5MTE5fDA&ixlib=rb-4.1.0&q=85",
+            "category": "kids",
+            "size": ["2-3 سنة", "4-5 سنة", "6-7 سنة", "8-9 سنة", "10-11 سنة"],
+            "colors": ["كحلي", "رمادي", "بني", "أسود"]
         }
     ]
     
-    for product_data in sample_products:
-        product = Product(**product_data)
-        await db.products.insert_one(product.dict())
+    # Check if products already exist to avoid duplicates
+    existing_count = await db.products.count_documents({})
+    if existing_count == 0:
+        for product_data in sample_products:
+            product = Product(**product_data)
+            await db.products.insert_one(product.dict())
     
-    return {"message": "Sample products created successfully"}
+    return {"message": f"Sample data initialized successfully - {len(sample_products)} products created, admin user created"}
 
 # Include the router in the main app
 app.include_router(api_router)
