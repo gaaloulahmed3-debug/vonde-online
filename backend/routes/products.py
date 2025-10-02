@@ -169,7 +169,32 @@ async def get_products_by_category(
     limit: int = Query(20, ge=1, le=100, description="Items per page")
 ):
     """Get products by category"""
-    return await get_all_products(category=category, page=page, limit=limit)
+    skip = (page - 1) * limit
+    
+    try:
+        products_data = await get_products(
+            category=category,
+            skip=skip,
+            limit=limit
+        )
+        
+        products = []
+        for product_data in products_data:
+            # Convert MongoDB document to Product model
+            if "_id" in product_data:
+                del product_data["_id"]
+            
+            # Calculate discount if needed
+            if product_data.get("original_price", 0) > product_data.get("price", 0):
+                discount = round(((product_data["original_price"] - product_data["price"]) / product_data["original_price"]) * 100)
+                product_data["discount"] = discount
+            
+            products.append(Product(**product_data))
+        
+        return products
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching products by category: {str(e)}")
 
 @router.get("/featured/list", response_model=List[Product])
 async def get_featured_products(
