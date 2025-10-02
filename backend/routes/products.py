@@ -176,4 +176,27 @@ async def get_featured_products(
     limit: int = Query(6, ge=1, le=20, description="Number of featured products")
 ):
     """Get featured products"""
-    return await get_all_products(featured=True, limit=limit)
+    try:
+        products_data = await get_products(
+            featured=True,
+            skip=0,
+            limit=limit
+        )
+        
+        products = []
+        for product_data in products_data:
+            # Convert MongoDB document to Product model
+            if "_id" in product_data:
+                del product_data["_id"]
+            
+            # Calculate discount if needed
+            if product_data.get("original_price", 0) > product_data.get("price", 0):
+                discount = round(((product_data["original_price"] - product_data["price"]) / product_data["original_price"]) * 100)
+                product_data["discount"] = discount
+            
+            products.append(Product(**product_data))
+        
+        return products
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching featured products: {str(e)}")
