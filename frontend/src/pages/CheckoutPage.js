@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { ordersAPI, paymentsAPI } from '../services/api';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { Button } from '../components/ui/button';
@@ -14,13 +15,16 @@ import {
   Shield,
   CheckCircle2,
   Truck,
-  Clock
+  Clock,
+  Loader2
 } from 'lucide-react';
 
 const CheckoutPage = () => {
-  const { cart, getTotalItems, getTotalPrice, clearCart } = useCart();
+  const { cart, getTotalItems, getTotalPrice, clearCart, sessionId } = useCart();
+  const navigate = useNavigate();
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderCompleted, setOrderCompleted] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState(null);
   
   const [formData, setFormData] = useState({
     // Customer Information
@@ -35,12 +39,61 @@ const CheckoutPage = () => {
     postalCode: '',
     country: 'السعودية',
     
-    // Payment Information
-    cardNumber: '',
-    cardExpiry: '',
-    cardCvc: '',
-    cardName: ''
+    // Notes
+    notes: ''
   });
+
+  // Check for successful payment on page load
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const sessionId = urlParams.get('session_id');
+    
+    if (sessionId) {
+      verifyPayment(sessionId);
+    }
+  }, []);
+
+  const verifyPayment = async (sessionId) => {
+    try {
+      setIsProcessing(true);
+      
+      // Check payment status
+      const paymentStatus = await paymentsAPI.getStripeStatus(sessionId);
+      
+      if (paymentStatus.payment_status === 'paid') {
+        // Payment successful
+        setOrderCompleted(true);
+        
+        // Get order details if available
+        if (paymentStatus.order_id) {
+          try {
+            const orderData = await ordersAPI.getById(paymentStatus.order_id);
+            setCompletedOrder(orderData);
+          } catch (error) {
+            console.error('Error fetching order:', error);
+          }
+        }
+        
+        // Clear cart
+        clearCart();
+        
+        toast.success('تم تأكيد طلبك بنجاح! 🎉', {
+          description: 'سيتم إرسال تفاصيل الطلب على بريدك الإلكتروني',
+          duration: 5000,
+        });
+      } else {
+        toast.error('لم يتم تأكيد الدفع. يرجى المحاولة مرة أخرى.');
+        navigate('/cart');
+      }
+      
+    } catch (error) {
+      console.error('Error verifying payment:', error);
+      toast.error('حدث خطأ في التحقق من الدفع');
+      navigate('/cart');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   const handleInputChange = (e) => {
     setFormData({
@@ -49,21 +102,95 @@ const CheckoutPage = () => {
     });
   };
 
+  const validateForm = () => {
+    const requiredFields = ['firstName', 'lastName', 'email', 'phone', 'address', 'city'];
+    
+    for (const field of requiredFields) {
+      if (!formData[field]?.trim()) {
+        toast.error(`يرجى ملء جميع الحقول المطلوبة`);
+        return false;
+      }
+    }
+    
+    // Basic email validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(formData.email)) {
+      toast.error('يرجى إدخال بريد إلكتروني صحيح');
+      return false;
+    }
+    
+    return true;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsProcessing(true);
+    
+    if (!validateForm()) return;
+    
+    if (cart.length === 0) {
+      toast.error('السلة فارغة');
+      navigate('/cart');
+      return;
+    }
 
-    // Simulate payment processing
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    
-    setIsProcessing(false);
-    setOrderCompleted(true);
-    clearCart();
-    
-    toast.success('تم تأكيد طلبك بنجاح! 🎉', {
-      description: 'سيتم إرسال تفاصيل الطلب على بريدك الإلكتروني',
-      duration: 5000,
-    });
+    try {
+      setIsProcessing(true);
+
+      // Create order data
+      const orderData = {
+        customer_info: {
+          first_name: formData.firstName,
+          last_name: formData.lastName,
+          email: formData.email,
+          phone: formData.phone
+        },
+        shipping_address: {
+          address: formData.address,
+          city: formData.city,
+          postal_code: formData.postalCode || null,
+          country: formData.country
+        },
+        items: cart.map(item => ({
+          product_id: item.product_id,
+          size: item.size,
+          color: item.color,
+          quantity: item.quantity
+        })),
+        payment_method: 'stripe',
+        notes: formData.notes || null
+      };
+
+      // Create order
+      const order = await ordersAPI.createFromCart(sessionId, orderData);
+      
+      // Calculate total with tax
+      const totalAmount = getTotalPrice() * 1.15; // 15% tax
+      
+      // Create Stripe payment session
+      const currentUrl = window.location.origin;
+      const paymentData = {
+        order_id: order.id,
+        amount: parseFloat(totalAmount.toFixed(2)),
+        currency: 'USD',
+        success_url: `${currentUrl}/checkout`,
+        cancel_url: `${currentUrl}/checkout`
+      };
+
+      const stripeSession = await paymentsAPI.createStripeSession(paymentData);
+      
+      // Redirect to Stripe Checkout
+      if (stripeSession.checkout_url) {
+        window.location.href = stripeSession.checkout_url;
+      } else {
+        throw new Error('لم يتم الحصول على رابط الدفع');
+      }
+
+    } catch (error) {
+      console.error('Error processing checkout:', error);
+      toast.error('حدث خطأ في معالجة الطلب. يرجى المحاولة مرة أخرى.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const formatPrice = (price) => {
@@ -93,7 +220,9 @@ const CheckoutPage = () => {
             
             <div className="bg-white rounded-xl p-8 shadow-sm border border-[#F5F3F0] max-w-md mx-auto">
               <div className="text-sm text-[#8B7D6B] mb-2">رقم الطلب</div>
-              <div className="text-2xl font-semibold text-[#2C2C2C] mb-6">#HT2024001</div>
+              <div className="text-2xl font-semibold text-[#2C2C2C] mb-6">
+                #{completedOrder?.order_number || 'HT2024001'}
+              </div>
               
               <div className="space-y-3 text-right">
                 <div className="flex justify-between">
@@ -102,7 +231,9 @@ const CheckoutPage = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#8B7D6B]">المبلغ الإجمالي</span>
-                  <span className="font-medium text-[#2C2C2C]">{formatPrice(getTotalPrice() * 1.15)}</span>
+                  <span className="font-medium text-[#2C2C2C]">
+                    {completedOrder ? formatPrice(completedOrder.total_amount) : formatPrice(getTotalPrice() * 1.15)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#8B7D6B]">وقت التوصيل المتوقع</span>
@@ -126,7 +257,7 @@ const CheckoutPage = () => {
   }
 
   // If cart is empty, redirect to cart page
-  if (cart.length === 0) {
+  if (cart.length === 0 && !isProcessing) {
     return (
       <div className="min-h-screen bg-[#FAF9F7]">
         <Header />
@@ -145,6 +276,19 @@ const CheckoutPage = () => {
         </div>
         
         <Footer />
+      </div>
+    );
+  }
+
+  // Show processing state
+  if (isProcessing) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F7] flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <Loader2 className="h-12 w-12 animate-spin text-[#C4B5A0] mx-auto" />
+          <h2 className="text-2xl font-light text-[#2C2C2C]">جاري المعالجة...</h2>
+          <p className="text-[#8B7D6B]">يرجى عدم إغلاق النافذة</p>
+        </div>
       </div>
     );
   }
@@ -280,6 +424,18 @@ const CheckoutPage = () => {
                       />
                     </div>
                   </div>
+                  <div>
+                    <Label htmlFor="notes">ملاحظات إضافية</Label>
+                    <textarea
+                      id="notes"
+                      name="notes"
+                      value={formData.notes}
+                      onChange={handleInputChange}
+                      rows={3}
+                      className="mt-1 w-full px-3 py-2 border border-[#D4C4B0] rounded-md focus:outline-none focus:ring-2 focus:ring-[#C4B5A0] focus:border-transparent"
+                      placeholder="أي طلبات أو ملاحظات خاصة..."
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -291,58 +447,11 @@ const CheckoutPage = () => {
                   <Shield className="h-5 w-5 text-green-600 mr-2" />
                 </h2>
                 
-                <div className="space-y-4">
+                <div className="flex items-center gap-4 p-4 bg-[#F5F3F0] rounded-lg">
+                  <CreditCard className="h-8 w-8 text-[#C4B5A0]" />
                   <div>
-                    <Label htmlFor="cardNumber">رقم البطاقة *</Label>
-                    <div className="relative">
-                      <Input
-                        id="cardNumber"
-                        name="cardNumber"
-                        placeholder="1234 5678 9012 3456"
-                        value={formData.cardNumber}
-                        onChange={handleInputChange}
-                        className="mt-1 pr-12"
-                        required
-                      />
-                      <CreditCard className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-[#8B7D6B]" />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="cardExpiry">تاريخ الانتهاء *</Label>
-                      <Input
-                        id="cardExpiry"
-                        name="cardExpiry"
-                        placeholder="MM/YY"
-                        value={formData.cardExpiry}
-                        onChange={handleInputChange}
-                        className="mt-1"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="cardCvc">CVC *</Label>
-                      <Input
-                        id="cardCvc"
-                        name="cardCvc"
-                        placeholder="123"
-                        value={formData.cardCvc}
-                        onChange={handleInputChange}
-                        className="mt-1"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <Label htmlFor="cardName">اسم حامل البطاقة *</Label>
-                    <Input
-                      id="cardName"
-                      name="cardName"
-                      value={formData.cardName}
-                      onChange={handleInputChange}
-                      className="mt-1"
-                      required
-                    />
+                    <div className="font-medium text-[#2C2C2C]">الدفع الآمن عبر Stripe</div>
+                    <div className="text-sm text-[#8B7D6B]">جميع البيانات محمية بتشفير عالي المستوى</div>
                   </div>
                 </div>
               </div>
@@ -356,21 +465,21 @@ const CheckoutPage = () => {
                 {/* Cart Items */}
                 <div className="space-y-4 mb-6">
                   {cart.map((item) => (
-                    <div key={item.cartId} className="flex gap-3">
+                    <div key={item.id} className="flex gap-3">
                       <img
-                        src={item.image}
-                        alt={item.name}
+                        src={item.product?.images?.[0] || item.product?.image}
+                        alt={item.product?.name}
                         className="w-16 h-16 rounded-lg object-cover"
                       />
                       <div className="flex-1">
                         <div className="text-sm font-medium text-[#2C2C2C] line-clamp-2">
-                          {item.name}
+                          {item.product?.name}
                         </div>
                         <div className="text-xs text-[#8B7D6B] mt-1">
                           {item.size} • {item.color} • ×{item.quantity}
                         </div>
                         <div className="text-sm font-semibold text-[#2C2C2C] mt-1">
-                          {formatPrice(item.price * item.quantity)}
+                          {formatPrice((item.product?.price || 0) * item.quantity)}
                         </div>
                       </div>
                     </div>
@@ -392,7 +501,7 @@ const CheckoutPage = () => {
                   </div>
                   
                   <div className="flex justify-between text-[#6B4E37]">
-                    <span>الضرائب</span>
+                    <span>الضرائب (15%)</span>
                     <span>{formatPrice(getTotalPrice() * 0.15)}</span>
                   </div>
                   
@@ -412,12 +521,12 @@ const CheckoutPage = () => {
                 >
                   {isProcessing ? (
                     <>
-                      <Clock className="h-5 w-5 mr-3 animate-spin" />
+                      <Loader2 className="h-5 w-5 mr-3 animate-spin" />
                       جاري المعالجة...
                     </>
                   ) : (
                     <>
-                      تأكيد الطلب
+                      الدفع الآمن
                       <ArrowRight className="h-5 w-5 mr-3" />
                     </>
                   )}
